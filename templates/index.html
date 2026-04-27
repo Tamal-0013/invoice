@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TAJ GENERAL STORE - Invoice Generator</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #1a237e 0%, #283593 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 5px;
+        }
+        
+        .header p {
+            opacity: 0.9;
+            font-size: 14px;
+        }
+        
+        .form-section {
+            padding: 30px;
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #333;
+            font-size: 14px;
+        }
+        
+        .required::after {
+            content: " *";
+            color: red;
+        }
+        
+        input, textarea {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: all 0.3s;
+        }
+        
+        input:focus, textarea:focus {
+            outline: none;
+            border-color: #1a237e;
+        }
+        
+        .items-section {
+            background: #f5f5f5;
+            padding: 20px;
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+        
+        .item-row {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            display: grid;
+            grid-template-columns: 1fr 0.5fr 0.5fr auto;
+            gap: 10px;
+            align-items: end;
+        }
+        
+        .item-row input {
+            margin-bottom: 0;
+        }
+        
+        .remove-btn {
+            background: #dc3545;
+            color: white;
+            border: none;
+            padding: 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        .remove-btn:hover {
+            background: #c82333;
+        }
+        
+        .add-btn {
+            background: #28a745;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-top: 10px;
+        }
+        
+        .add-btn:hover {
+            background: #218838;
+        }
+        
+        .submit-btn {
+            width: 100%;
+            background: linear-gradient(135deg, #1a237e 0%, #283593 100%);
+            color: white;
+            border: none;
+            padding: 15px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+        
+        .submit-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+        
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #1a237e;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .result {
+            display: none;
+            background: #d4edda;
+            color: #155724;
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 20px;
+            text-align: center;
+        }
+        
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🏪 TAJ GENERAL STORE</h1>
+            <p>Professional Invoice Generator</p>
+        </div>
+        
+        <div class="form-section">
+            <form id="invoiceForm">
+                <!-- Customer Information -->
+                <div class="form-group">
+                    <label class="required">👤 Customer Name</label>
+                    <input type="text" name="customer_name" required>
+                </div>
+                
+                <!-- NEW: Email field - MANDATORY -->
+                <div class="form-group">
+                    <label class="required">📧 Customer Email</label>
+                    <input type="email" name="customer_email" required placeholder="customer@example.com">
+                    <small style="color: #666; font-size: 12px;">Invoice will be sent to this email</small>
+                </div>
+                
+                <div class="form-group">
+                    <label>📱 Customer Phone (Optional)</label>
+                    <input type="tel" name="customer_phone" placeholder="+92 XXX XXXXXXX">
+                </div>
+                
+                <!-- Items Section -->
+                <div class="items-section">
+                    <h3 style="margin-bottom: 15px;">🛍️ Order Items</h3>
+                    <div id="items-container">
+                        <div class="item-row">
+                            <input type="text" name="item_name[]" placeholder="Item name" required>
+                            <input type="number" name="item_price[]" placeholder="Price $" step="0.01" required>
+                            <input type="number" name="item_qty[]" placeholder="Qty" value="1" min="1">
+                            <button type="button" class="remove-btn" onclick="removeItem(this)">✖</button>
+                        </div>
+                    </div>
+                    <button type="button" class="add-btn" onclick="addItem()">+ Add Another Item</button>
+                </div>
+                
+                <button type="submit" class="submit-btn">📄 Generate Invoice</button>
+            </form>
+            
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                <p style="margin-top: 10px;">Generating your invoice...</p>
+            </div>
+            
+            <div class="result" id="result"></div>
+        </div>
+    </div>
+    
+    <script>
+        function addItem() {
+            const container = document.getElementById('items-container');
+            const newItem = document.createElement('div');
+            newItem.className = 'item-row';
+            newItem.innerHTML = `
+                <input type="text" name="item_name[]" placeholder="Item name" required>
+                <input type="number" name="item_price[]" placeholder="Price $" step="0.01" required>
+                <input type="number" name="item_qty[]" placeholder="Qty" value="1" min="1">
+                <button type="button" class="remove-btn" onclick="removeItem(this)">✖</button>
+            `;
+            container.appendChild(newItem);
+        }
+        
+        function removeItem(btn) {
+            const container = document.getElementById('items-container');
+            if (container.children.length > 1) {
+                btn.closest('.item-row').remove();
+            } else {
+                alert("At least one item is required!");
+            }
+        }
+        
+        document.getElementById('invoiceForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            // Show loading
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('result').style.display = 'none';
+            
+            // Collect form data
+            const formData = new FormData(e.target);
+            
+            try {
+                const response = await fetch('/generate_invoice', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+                
+                document.getElementById('loading').style.display = 'none';
+                
+                if (result.success) {
+                    const resultDiv = document.getElementById('result');
+                    resultDiv.className = 'result';
+                    resultDiv.innerHTML = `
+                        <h3>✅ Invoice Generated Successfully!</h3>
+                        <p><strong>Order #:</strong> ${result.order_number}</p>
+                        <p><strong>Total Amount:</strong> ${result.total}</p>
+                        <p><strong>PDF Invoice:</strong> <a href="/download/${result.pdf_filename}" target="_blank">Click here to download</a></p>
+                        <button onclick="window.location.reload()" style="margin-top: 15px; padding: 10px 20px; background: #1a237e; color: white; border: none; border-radius: 5px; cursor: pointer;">
+                            📝 Create New Invoice
+                        </button>
+                    `;
+                    resultDiv.style.display = 'block';
+                } else {
+                    throw new Error(result.error);
+                }
+            } catch (error) {
+                document.getElementById('loading').style.display = 'none';
+                const resultDiv = document.getElementById('result');
+                resultDiv.className = 'result error';
+                resultDiv.innerHTML = `
+                    <h3>❌ Error!</h3>
+                    <p>${error.message}</p>
+                    <button onclick="window.location.reload()" style="margin-top: 15px; padding: 10px 20px; background: #dc3545; color: white; border: none; border-radius: 5px; cursor: pointer;">
+                        Try Again
+                    </button>
+                `;
+                resultDiv.style.display = 'block';
+            }
+        });
+    </script>
+</body>
+</html>

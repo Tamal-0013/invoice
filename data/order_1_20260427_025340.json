@@ -1,0 +1,34 @@
+{
+    "order_number": 1,
+    "shop": {
+        "name": "TAJ GENERAL STORE",
+        "address": "123 Main Bazaar, City Center",
+        "phone": "+92 123 4567890",
+        "gst": "GST123456"
+    },
+    "customer": {
+        "name": "Tamal",
+        "email": "kamruzzamantamal62@gmail.com",
+        "phone": "+358449256000"
+    },
+    "date": "2026-04-27",
+    "time": "02:53:39 AM",
+    "items": [
+        {
+            "name": "fish",
+            "price": 3.7,
+            "quantity": 4,
+            "total": 14.8
+        },
+        {
+            "name": "beef",
+            "price": 10.64,
+            "quantity": 3,
+            "total": 31.92
+        }
+    ],
+    "subtotal": 46.72,
+    "tax_percent": 10,
+    "tax_amount": 4.67,
+    "total": 51.39
+}
