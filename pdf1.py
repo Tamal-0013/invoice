@@ -246,9 +246,10 @@ def generate_invoice():
                     "total": price * qty
                 })
         
+
         # Calculate totals
         subtotal = sum(item['total'] for item in items)
-        tax_amount = subtotal * 0.10
+        tax_amount = subtotal * 0.15
         total_amount = subtotal + tax_amount
         
         # Get order number
