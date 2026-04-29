@@ -246,6 +246,7 @@ def generate_invoice():
                     "total": price * qty
                 })
         
+        
 
         # Calculate totals
         subtotal = sum(item['total'] for item in items)
