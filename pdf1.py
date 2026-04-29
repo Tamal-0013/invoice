@@ -1,5 +1,5 @@
 # ============================================
-# NEW FILE: app.py - WEB APPLICATION
+# UPDATED app.py WITH EMAIL FUNCTIONALITY
 # ============================================
 
 from flask import Flask, render_template, request, jsonify, send_file
@@ -14,10 +14,33 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import mm
 import webbrowser
 import threading
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
+from email.mime.base import MIMEBase
+from email import encoders
+import secrets
 
 app = Flask(__name__)
+app.secret_key = secrets.token_hex(16)
 
-# Shop Information
+# ============================================
+# EMAIL CONFIGURATION - EDIT THESE VALUES
+# ============================================
+
+# For Gmail (easiest for testing)
+EMAIL_ADDRESS = "your_email@gmail.com"  # Your email address
+EMAIL_PASSWORD = "your_app_password"     # Gmail App Password (NOT your regular password)
+SMTP_SERVER = "smtp.gmail.com"
+SMTP_PORT = 587
+
+
+# ============================================
+# END OF EMAIL CONFIGURATION
+# ============================================
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
 shop_details = {
     "name": "TAJ GENERAL STORE",
     "address": "123 Main Bazaar, City Center",
@@ -25,53 +48,9 @@ shop_details = {
     "gst": "GST123456"
 }
 
-# ============================================
-# 🎨 CUSTOMIZATION SECTION - EDIT THESE VALUES
-# ============================================
-
-# PAGE SETTINGS
-PAGE_SIZE = A6
-LEFT_MARGIN = 8 * mm
-RIGHT_MARGIN = 8 * mm
-TOP_MARGIN = 8 * mm
-BOTTOM_MARGIN = 8 * mm
-
-# SHOP HEADER STYLES
-SHOP_NAME_FONT_SIZE = 14
-SHOP_NAME_COLOR = '#1a237e'
-HEADER_FONT_SIZE = 8
-
-# ORDER NUMBER STYLES
-ORDER_BOX_COLOR = '#1a237e'
-ORDER_FONT_SIZE = 11
-ORDER_TEXT_COLOR = '#ffffff'
-
-# CUSTOMER SECTION STYLES
-CUSTOMER_FONT_SIZE = 8
-DATE_FONT_SIZE = 8
-
-# TABLE STYLES
-TABLE_HEADER_BG = '#1a237e'
-TABLE_HEADER_TEXT = '#ffffff'
-TABLE_FONT_SIZE = 7
-TABLE_HEADER_FONT_SIZE = 7
-
-# TOTALS STYLES
-TOTAL_BG_COLOR = '#e8eaf6'
-SUBTOTAL_FONT_SIZE = 10
-TOTAL_FONT_SIZE = 12
-
-# QR CODE STYLES
-QR_SIZE = 40 * mm
-QR_LABEL_FONT_SIZE = 7
-
-# ============================================
-# END OF CUSTOMIZATION
-# ============================================
-
 def get_next_order_number():
     """Get and increment order number"""
-    order_file = "last_order_number.txt"
+    order_file = os.path.join(BASE_DIR, "last_order_number.txt")
     
     if os.path.exists(order_file):
         with open(order_file, 'r') as f:
@@ -85,12 +64,105 @@ def get_next_order_number():
     
     return order_number
 
+def send_email_with_pdf(customer_email, customer_name, pdf_path, order_number, total_amount):
+    """
+    Send PDF invoice to customer email
+    """
+    try:
+        # Create email
+        msg = MIMEMultipart()
+        msg['From'] = EMAIL_ADDRESS
+        msg['To'] = customer_email
+        msg['Subject'] = f"Invoice #{order_number} from {shop_details['name']}"
+        
+        # Email body (HTML)
+        body = f"""
+        <html>
+        <body>
+            <h2>Thank You for Your Purchase!</h2>
+            <p>Dear {customer_name},</p>
+            <p>Thank you for shopping at <b>{shop_details['name']}</b>.</p>
+            
+            <h3>Order Summary:</h3>
+            <p><b>Order Number:</b> #{order_number}</p>
+            <p><b>Total Amount:</b> ${total_amount}</p>
+            <p><b>Date:</b> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</p>
+            
+            <h3>What's Included:</h3>
+            <ul>
+                <li>PDF Invoice (attached)</li>
+                <li>QR Code for order verification</li>
+                <li>Complete order details</li>
+            </ul>
+            
+            <p>Please find your invoice attached to this email.</p>
+            <p>You can scan the QR code on the invoice to view complete order details.</p>
+            
+            <hr>
+            <p><b>{shop_details['name']}</b><br>
+            {shop_details['address']}<br>
+            Phone: {shop_details['phone']}<br>
+            GST: {shop_details['gst']}</p>
+            
+            <p><i>This is an automatically generated email. Please do not reply.</i></p>
+        </body>
+        </html>
+        """
+        
+        msg.attach(MIMEText(body, 'html'))
+        
+        # Attach PDF
+        with open(pdf_path, 'rb') as attachment:
+            part = MIMEBase('application', 'octet-stream')
+            part.set_payload(attachment.read())
+            encoders.encode_base64(part)
+            part.add_header(
+                'Content-Disposition',
+                f'attachment; filename=invoice_{order_number}.pdf'
+            )
+            msg.attach(part)
+        
+        # Send email
+        server = smtplib.SMTP(SMTP_SERVER, SMTP_PORT)
+        server.starttls()  # Secure connection
+        server.login(EMAIL_ADDRESS, EMAIL_PASSWORD)
+        server.send_message(msg)
+        server.quit()
+        
+        print(f"✅ Email sent to {customer_email}")
+        return True
+        
+    except Exception as e:
+        print(f"❌ Failed to send email: {str(e)}")
+        return False
+
 def generate_pdf_invoice(order_data, items, subtotal, tax_amount, total_amount, qr_temp_path):
     """Generate PDF invoice"""
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    pdf_filename = f"invoices/invoice_{order_data['order_number']}_{timestamp}.pdf"
+    invoices_dir = os.path.join(BASE_DIR, "invoices")
+    os.makedirs(invoices_dir, exist_ok=True)
+    pdf_filename = os.path.join(invoices_dir, f"invoice_{order_data['order_number']}_{timestamp}.pdf")
     
-    os.makedirs("invoices", exist_ok=True)
+    # PDF Styling (customize as needed)
+    PAGE_SIZE = A6
+    LEFT_MARGIN = 8 * mm
+    RIGHT_MARGIN = 8 * mm
+    TOP_MARGIN = 8 * mm
+    BOTTOM_MARGIN = 8 * mm
+    
+    SHOP_NAME_FONT_SIZE = 14
+    SHOP_NAME_COLOR = '#1a237e'
+    HEADER_FONT_SIZE = 8
+    ORDER_BOX_COLOR = '#1a237e'
+    ORDER_FONT_SIZE = 11
+    ORDER_TEXT_COLOR = '#ffffff'
+    CUSTOMER_FONT_SIZE = 8
+    TABLE_HEADER_BG = '#1a237e'
+    TABLE_HEADER_TEXT = '#ffffff'
+    TABLE_FONT_SIZE = 7
+    TOTAL_BG_COLOR = '#e8eaf6'
+    TOTAL_FONT_SIZE = 12
+    QR_SIZE = 40 * mm
     
     doc = SimpleDocTemplate(
         pdf_filename,
@@ -103,7 +175,6 @@ def generate_pdf_invoice(order_data, items, subtotal, tax_amount, total_amount, 
     
     styles = getSampleStyleSheet()
     
-    # Define styles
     shop_style = ParagraphStyle('ShopStyle', parent=styles['Normal'], 
                                 fontSize=SHOP_NAME_FONT_SIZE, fontName='Helvetica-Bold',
                                 textColor=colors.HexColor(SHOP_NAME_COLOR), alignment=1, spaceAfter=2)
@@ -119,9 +190,6 @@ def generate_pdf_invoice(order_data, items, subtotal, tax_amount, total_amount, 
     
     normal_style = ParagraphStyle('Normal', parent=styles['Normal'], 
                                   fontSize=TABLE_FONT_SIZE, leading=9)
-    
-    total_style = ParagraphStyle('Total', parent=styles['Normal'], 
-                                 fontSize=SUBTOTAL_FONT_SIZE, fontName='Helvetica-Bold')
     
     story = []
     
@@ -142,12 +210,11 @@ def generate_pdf_invoice(order_data, items, subtotal, tax_amount, total_amount, 
     story.append(order_table)
     story.append(Spacer(1, 3*mm))
     
-    # Customer Info
+    # Customer Info with Email
     customer_text = f"""
     <b>👤 Customer:</b> {order_data['customer']['name']}<br/>
     <b>📧 Email:</b> {order_data['customer']['email']}<br/>
-    <b>📅 Date:</b> {order_data['date']} | <b>🕐 Time:</b> {order_data['time']}<br/>
-    <b>📱 Phone:</b> {order_data['customer']['phone']}
+    <b>📅 Date:</b> {order_data['date']} | <b>🕐 Time:</b> {order_data['time']}
     """
     story.append(Paragraph(customer_text, customer_style))
     story.append(Spacer(1, 3*mm))
@@ -170,7 +237,7 @@ def generate_pdf_invoice(order_data, items, subtotal, tax_amount, total_amount, 
         ('ALIGN', (1, 1), (1, -1), 'CENTER'),
         ('ALIGN', (2, 1), (3, -1), 'RIGHT'),
         ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-        ('FONTSIZE', (0, 0), (-1, 0), TABLE_HEADER_FONT_SIZE),
+        ('FONTSIZE', (0, 0), (-1, 0), TABLE_FONT_SIZE),
         ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
         ('FONTSIZE', (0, 1), (-1, -1), TABLE_FONT_SIZE),
         ('TOPPADDING', (0, 0), (-1, -1), 3),
@@ -180,6 +247,9 @@ def generate_pdf_invoice(order_data, items, subtotal, tax_amount, total_amount, 
     story.append(Spacer(1, 3*mm))
     
     # Totals
+    total_style = ParagraphStyle('Total', parent=styles['Normal'], 
+                                 fontSize=10, fontName='Helvetica-Bold')
+    
     story.append(Paragraph(f"<b>Subtotal:</b> ${subtotal:.2f}", total_style))
     story.append(Paragraph(f"<b>Tax (10%):</b> ${tax_amount:.2f}", total_style))
     story.append(Spacer(1, 2*mm))
@@ -208,9 +278,6 @@ def generate_pdf_invoice(order_data, items, subtotal, tax_amount, total_amount, 
     story.append(qr_for_pdf)
     story.append(Spacer(1, 2*mm))
     
-    qr_label = f"""<font size="{QR_LABEL_FONT_SIZE}">QR contains: Shop Info • Order #{order_data['order_number']}<br/>Customer Details • All Items • Total Amount</font>"""
-    story.append(Paragraph(qr_label, header_style))
-    
     doc.build(story)
     
     return pdf_filename
@@ -222,11 +289,11 @@ def index():
 
 @app.route('/generate_invoice', methods=['POST'])
 def generate_invoice():
-    """Handle form submission and generate invoice"""
+    """Handle form submission and generate invoice with email"""
     try:
         # Get data from web form
         customer_name = request.form['customer_name']
-        customer_email = request.form['customer_email']  # NEW: Mandatory email
+        customer_email = request.form['customer_email']  # Mandatory for email
         customer_phone = request.form.get('customer_phone', 'N/A')
         
         # Get items from form
@@ -246,11 +313,9 @@ def generate_invoice():
                     "total": price * qty
                 })
         
-        
-
         # Calculate totals
         subtotal = sum(item['total'] for item in items)
-        tax_amount = subtotal * 0.15
+        tax_amount = subtotal * 0.10
         total_amount = subtotal + tax_amount
         
         # Get order number
@@ -262,7 +327,7 @@ def generate_invoice():
             "shop": shop_details,
             "customer": {
                 "name": customer_name,
-                "email": customer_email,  # NEW: Email added
+                "email": customer_email,
                 "phone": customer_phone
             },
             "date": datetime.now().strftime("%Y-%m-%d"),
@@ -282,21 +347,34 @@ def generate_invoice():
         qr.make(fit=True)
         qr_img = qr.make_image(fill_color="black", back_color="white")
         
-        qr_temp_path = f"temp_qr_{order_number}.png"
+        qr_temp_path = os.path.join(BASE_DIR, f"temp_qr_{order_number}.png")
         qr_img.save(qr_temp_path)
         
         # Generate PDF
         pdf_filename = generate_pdf_invoice(order_data, items, subtotal, tax_amount, total_amount, qr_temp_path)
         
+        # ============================================
+        # SEND EMAIL TO CUSTOMER
+        # ============================================
+        email_sent = send_email_with_pdf(
+            customer_email, 
+            customer_name, 
+            pdf_filename, 
+            order_number, 
+            f"{total_amount:.2f}"
+        )
+        
         # Save QR code permanently
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        qr_filename = f"qr_codes/qr_order_{order_number}_{timestamp}.png"
-        os.makedirs("qr_codes", exist_ok=True)
+        qr_dir = os.path.join(BASE_DIR, "qr_codes")
+        os.makedirs(qr_dir, exist_ok=True)
+        qr_filename = os.path.join(qr_dir, f"qr_order_{order_number}_{timestamp}.png")
         qr_img.save(qr_filename)
         
         # Save JSON data
-        json_filename = f"data/order_{order_number}_{timestamp}.json"
-        os.makedirs("data", exist_ok=True)
+        data_dir = os.path.join(BASE_DIR, "data")
+        os.makedirs(data_dir, exist_ok=True)
+        json_filename = os.path.join(data_dir, f"order_{order_number}_{timestamp}.json")
         with open(json_filename, 'w', encoding='utf-8') as f:
             json.dump(order_data, f, indent=4)
         
@@ -304,32 +382,38 @@ def generate_invoice():
         if os.path.exists(qr_temp_path):
             os.remove(qr_temp_path)
         
+        # Return relative path for download
+        pdf_relative = os.path.relpath(pdf_filename, BASE_DIR)
+        
         return jsonify({
             'success': True,
             'order_number': order_number,
-            'pdf_filename': pdf_filename,
-            'total': f"${total_amount:.2f}"
+            'pdf_filename': pdf_relative,
+            'total': f"${total_amount:.2f}",
+            'email_sent': email_sent,
+            'customer_email': customer_email
         })
     
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)})
 
-@app.route('/download/<filename>')
+@app.route('/download/<path:filename>')
 def download(filename):
     """Download the generated PDF"""
-    return send_file(filename, as_attachment=True)
+    file_path = os.path.join(BASE_DIR, filename)
+    return send_file(file_path, as_attachment=True)
 
 def open_browser():
     """Open browser automatically"""
     webbrowser.open('http://127.0.0.1:5000')
 
 if __name__ == '__main__':
-    # Open browser after 1 second
     threading.Timer(1, open_browser).start()
     print("=" * 50)
-    print("🚀 INVOICE SYSTEM STARTED")
+    print("🚀 INVOICE SYSTEM WITH EMAIL STARTED")
     print("=" * 50)
+    print(f"📁 Project Directory: {BASE_DIR}")
     print("🌐 Web interface: http://127.0.0.1:5000")
-    print("📝 Fill the form and generate PDF invoices")
+    print("📧 Emails will be sent to customers automatically!")
     print("=" * 50)
     app.run(debug=True, port=5000)
